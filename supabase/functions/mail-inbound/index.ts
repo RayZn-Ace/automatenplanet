@@ -70,7 +70,11 @@ Deno.serve(async (req) => {
         });
       }
     } else {
-      console.warn("mail-inbound: RESEND_WEBHOOK_SECRET fehlt – Signatur wird nicht geprüft");
+      console.error("mail-inbound: RESEND_WEBHOOK_SECRET fehlt – Verarbeitung abgelehnt");
+      return new Response(JSON.stringify({ error: "Inbound mail not configured" }), {
+        status: 503,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
     const payload = JSON.parse(rawBody);
     const type: string = payload?.type ?? "email.received";
