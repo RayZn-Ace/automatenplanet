@@ -182,9 +182,12 @@ Deno.serve(async (req) => {
 
   if (!mollieRes.ok) {
     const details = await mollieRes.text();
-    console.error(`Mollie payment failed [${mollieRes.status}]: ${details}`);
+    // Nur Status + Fehlertitel loggen, keine Kundendaten
+    let title = "";
+    try { title = String(JSON.parse(details)?.title ?? ""); } catch { /* ignore */ }
+    console.error(`Mollie payment failed [${mollieRes.status}] ${title}`);
     await supabase.from("orders").update({ status: "failed" }).eq("id", order.id);
-    return json({ error: "Payment could not be started", status: mollieRes.status, details }, mollieRes.status);
+    return json({ error: "Payment could not be started", status: mollieRes.status }, 502);
   }
 
   const payment = await mollieRes.json();

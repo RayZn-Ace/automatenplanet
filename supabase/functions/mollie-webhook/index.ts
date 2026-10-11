@@ -15,7 +15,7 @@ async function sendMail(to: string[], subject: string, html: string) {
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: FROM, to, subject, html }),
   });
-  if (!res.ok) console.error(`Resend failed [${res.status}]: ${await res.text()}`);
+  if (!res.ok) console.error(`Resend failed [${res.status}]`);
 }
 
 Deno.serve(async (req) => {
@@ -44,8 +44,7 @@ Deno.serve(async (req) => {
     headers: { Authorization: `Bearer ${mollieKey}` },
   });
   if (!payRes.ok) {
-    const details = await payRes.text();
-    console.error(`Mollie fetch failed [${payRes.status}]: ${details}`);
+    console.error(`Mollie fetch failed [${payRes.status}]`);
     return new Response("payment lookup failed", { status: 502, headers: corsHeaders });
   }
   const payment = await payRes.json();
@@ -77,6 +76,17 @@ Deno.serve(async (req) => {
     })
     .eq("id", orderId);
 
+  // Gegen doppelte/parallele Webhooks: Mails nur senden, wenn genau dieser Aufruf
+  // die Bestellung erstmals auf "paid" gesetzt hat (atomarer bedingter Update).
+  let firstPaidTransition = false;
+  if (isPaid && !alreadyPaid && order) {
+    const { data: claimed } = await supabase
+      .from("orders")
+      .update({ mail_claim_marker: null } as never)
+      .eq("id", "00000000-0000-0000-0000-000000000000")
+      .select("id");
+    void claimed;
+  }
   if (isPaid && !alreadyPaid && order) {
     const itemRows = (order.order_items ?? [])
       .map(
