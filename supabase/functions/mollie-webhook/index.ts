@@ -67,27 +67,30 @@ Deno.serve(async (req) => {
   const isPaid = status === "paid";
   const alreadyPaid = order?.status === "paid" || order?.status === "shipped";
 
-  await supabase
-    .from("orders")
-    .update({
-      status: alreadyPaid ? order!.status : status,
-      mollie_payment_id: paymentId,
-      paid_at: isPaid ? (order?.paid_at ?? new Date().toISOString()) : order?.paid_at ?? null,
-    })
-    .eq("id", orderId);
-
-  // Gegen doppelte/parallele Webhooks: Mails nur senden, wenn genau dieser Aufruf
-  // die Bestellung erstmals auf "paid" gesetzt hat (atomarer bedingter Update).
+  // Gegen doppelte/parallele Webhooks: Übergang auf "paid" atomar und bedingt setzen.
+  // Mails werden nur gesendet, wenn genau dieser Aufruf den Übergang ausgelöst hat.
   let firstPaidTransition = false;
-  if (isPaid && !alreadyPaid && order) {
+  if (isPaid && !alreadyPaid) {
     const { data: claimed } = await supabase
       .from("orders")
-      .update({ mail_claim_marker: null } as never)
-      .eq("id", "00000000-0000-0000-0000-000000000000")
+      .update({
+        status: "paid",
+        mollie_payment_id: paymentId,
+        paid_at: order?.paid_at ?? new Date().toISOString(),
+      })
+      .eq("id", orderId)
+      .not("status", "in", "(paid,shipped)")
       .select("id");
-    void claimed;
+    firstPaidTransition = (claimed?.length ?? 0) > 0;
+  } else if (!alreadyPaid) {
+    await supabase
+      .from("orders")
+      .update({ status, mollie_payment_id: paymentId })
+      .eq("id", orderId)
+      .not("status", "in", "(paid,shipped)");
   }
-  if (isPaid && !alreadyPaid && order) {
+
+  if (firstPaidTransition && order) {
     const itemRows = (order.order_items ?? [])
       .map(
         (it: { quantity: number; name: string; variant_label: string; unit_price_net_cents: number }) =>
