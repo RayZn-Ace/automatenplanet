@@ -15,7 +15,7 @@ async function sendMail(to: string[], subject: string, html: string) {
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from: FROM, to, subject, html }),
   });
-  if (!res.ok) console.error(`Resend failed [${res.status}]: ${await res.text()}`);
+  if (!res.ok) console.error(`Resend failed [${res.status}]`);
 }
 
 Deno.serve(async (req) => {
@@ -44,8 +44,7 @@ Deno.serve(async (req) => {
     headers: { Authorization: `Bearer ${mollieKey}` },
   });
   if (!payRes.ok) {
-    const details = await payRes.text();
-    console.error(`Mollie fetch failed [${payRes.status}]: ${details}`);
+    console.error(`Mollie fetch failed [${payRes.status}]`);
     return new Response("payment lookup failed", { status: 502, headers: corsHeaders });
   }
   const payment = await payRes.json();
@@ -68,16 +67,30 @@ Deno.serve(async (req) => {
   const isPaid = status === "paid";
   const alreadyPaid = order?.status === "paid" || order?.status === "shipped";
 
-  await supabase
-    .from("orders")
-    .update({
-      status: alreadyPaid ? order!.status : status,
-      mollie_payment_id: paymentId,
-      paid_at: isPaid ? (order?.paid_at ?? new Date().toISOString()) : order?.paid_at ?? null,
-    })
-    .eq("id", orderId);
+  // Gegen doppelte/parallele Webhooks: Übergang auf "paid" atomar und bedingt setzen.
+  // Mails werden nur gesendet, wenn genau dieser Aufruf den Übergang ausgelöst hat.
+  let firstPaidTransition = false;
+  if (isPaid && !alreadyPaid) {
+    const { data: claimed } = await supabase
+      .from("orders")
+      .update({
+        status: "paid",
+        mollie_payment_id: paymentId,
+        paid_at: order?.paid_at ?? new Date().toISOString(),
+      })
+      .eq("id", orderId)
+      .not("status", "in", "(paid,shipped)")
+      .select("id");
+    firstPaidTransition = (claimed?.length ?? 0) > 0;
+  } else if (!alreadyPaid) {
+    await supabase
+      .from("orders")
+      .update({ status, mollie_payment_id: paymentId })
+      .eq("id", orderId)
+      .not("status", "in", "(paid,shipped)");
+  }
 
-  if (isPaid && !alreadyPaid && order) {
+  if (firstPaidTransition && order) {
     const itemRows = (order.order_items ?? [])
       .map(
         (it: { quantity: number; name: string; variant_label: string; unit_price_net_cents: number }) =>

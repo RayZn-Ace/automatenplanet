@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
           data.status = payment.status;
         }
       } else {
-        console.error(`Mollie lookup failed [${res.status}]: ${await res.text()}`);
+        console.error(`Mollie lookup failed [${res.status}]`);
       }
     }
   }
@@ -72,7 +72,13 @@ Deno.serve(async (req) => {
     .select("slug, name, variant_label, quantity, unit_price_net_cents")
     .eq("order_id", parsed.data.orderId);
 
-  return new Response(JSON.stringify({ order: { ...data, items: items ?? [] } }), {
+  // E-Mail nur maskiert zurückgeben (Bestell-ID allein ist kein Identitätsnachweis)
+  const maskEmail = (e: string) => {
+    const [u, d] = String(e ?? "").split("@");
+    if (!d) return "";
+    return `${u.slice(0, 1)}***@${d}`;
+  };
+  return new Response(JSON.stringify({ order: { ...data, email: maskEmail(data.email), items: items ?? [] } }), {
     status: 200,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
