@@ -52,7 +52,27 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const payload = await req.json();
+    const rawBody = await req.text();
+    // Webhook-Signatur (Resend/Svix) prüfen, sobald das Signatur-Geheimnis hinterlegt ist.
+    const webhookSecret = Deno.env.get("RESEND_WEBHOOK_SECRET");
+    if (webhookSecret) {
+      try {
+        const { Webhook } = await import("npm:svix@1");
+        new Webhook(webhookSecret).verify(rawBody, {
+          "svix-id": req.headers.get("svix-id") ?? "",
+          "svix-timestamp": req.headers.get("svix-timestamp") ?? "",
+          "svix-signature": req.headers.get("svix-signature") ?? "",
+        });
+      } catch {
+        return new Response(JSON.stringify({ error: "Invalid signature" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    } else {
+      console.warn("mail-inbound: RESEND_WEBHOOK_SECRET fehlt – Signatur wird nicht geprüft");
+    }
+    const payload = JSON.parse(rawBody);
     const type: string = payload?.type ?? "email.received";
     const d = payload?.data ?? payload ?? {};
 
