@@ -155,8 +155,6 @@ const AGB = () => {
               <li>Verschleißteile,</li>
               <li>Bedienknöpfe,</li>
               <li>Sensoren,</li>
-              <li>Münzprüfer,</li>
-              <li>Banknotenleser,</li>
               <li>Beleuchtungselemente,</li>
               <li>Sicherungen,</li>
               <li>Kabelverbindungen,</li>
@@ -172,6 +170,11 @@ const AGB = () => {
               <li>fehlende Wartung,</li>
               <li>Betrieb im Außenbereich ohne geeigneten Schutz.</li>
             </ul>
+            <p>
+              Für gewöhnlichen Verschleiß durch Nutzung am Boxball (Schlagball), Münzeinwurf und Scheineinwurf bestehen
+              keine Mängelansprüche. Ansprüche wegen Mängeln dieser Bauteile, die bei Gefahrübergang bereits vorlagen,
+              bleiben unberührt.
+            </p>
             <p>
               (7) Der Verkäufer ist berechtigt, zur Fehlerdiagnose Foto- oder Videomaterial anzufordern und Ersatzteile
               zur Selbstmontage bereitzustellen.
